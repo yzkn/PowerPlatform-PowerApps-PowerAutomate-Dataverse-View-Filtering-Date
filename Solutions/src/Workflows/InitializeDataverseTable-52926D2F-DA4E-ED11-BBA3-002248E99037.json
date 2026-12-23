@@ -1,0 +1,387 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_sharedcommondataserviceforapps_e06c8"
+        },
+        "api": {
+          "name": "shared_commondataserviceforapps"
+        }
+      },
+      "shared_office365": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_sharedoffice365_kobotoke"
+        },
+        "api": {
+          "name": "shared_office365"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        },
+        "失敗の通知先 (ya_KobotokeNotifyTo)": {
+          "defaultValue": "-",
+          "type": "String",
+          "metadata": {
+            "schemaName": "ya_KobotokeNotifyTo",
+            "description": "フローの失敗を知らせるメールの宛先。@ を含まない値なら送らない"
+          }
+        }
+      },
+      "triggers": {
+        "manual": {
+          "metadata": {
+            "operationMetadataId": "2e14b0bb-6457-4f84-b8c8-da0df7178a6b"
+          },
+          "type": "Request",
+          "kind": "Button",
+          "inputs": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "title": "開始日",
+                  "type": "string",
+                  "x-ms-dynamically-added": true,
+                  "description": "最初の行の日時 (UTC)。例: 2026-11-01T00:00:00Z",
+                  "x-ms-content-hint": "TEXT"
+                },
+                "text_1": {
+                  "title": "終了日",
+                  "type": "string",
+                  "x-ms-dynamically-added": true,
+                  "description": "最後の行の日時 (UTC)。例: 2027-01-31T23:00:00Z",
+                  "x-ms-content-hint": "TEXT"
+                },
+                "number": {
+                  "title": "間隔 (時間)",
+                  "type": "number",
+                  "x-ms-dynamically-added": true,
+                  "description": "1 以上の整数。空なら 1",
+                  "x-ms-content-hint": "NUMBER"
+                },
+                "boolean": {
+                  "title": "前のデータを消す",
+                  "type": "boolean",
+                  "x-ms-dynamically-added": true,
+                  "description": "「はい」なら、行を追加する前に、Filtering テーブルの行をすべて削除する",
+                  "x-ms-content-hint": "BOOLEAN"
+                }
+              },
+              "required": [
+                "text",
+                "text_1"
+              ]
+            }
+          }
+        }
+      },
+      "actions": {
+        "消し終わったかを初期化する": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "消し終わったか",
+                "type": "boolean",
+                "value": false
+              }
+            ]
+          },
+          "runAfter": {}
+        },
+        "主な処理": {
+          "type": "Scope",
+          "runAfter": {
+            "消し終わったかを初期化する": [
+              "Succeeded"
+            ]
+          },
+          "actions": {
+            "開始日": {
+              "type": "Compose",
+              "inputs": "@formatDateTime(triggerBody()['text'], 'yyyy-MM-ddTHH:00:00Z')",
+              "runAfter": {}
+            },
+            "終了日": {
+              "type": "Compose",
+              "inputs": "@formatDateTime(triggerBody()['text_1'], 'yyyy-MM-ddTHH:00:00Z')",
+              "runAfter": {
+                "開始日": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "間隔_(時間)": {
+              "type": "Compose",
+              "inputs": "@if(empty(string(triggerBody()?['number'])), 1, max(1, int(triggerBody()?['number'])))",
+              "runAfter": {
+                "終了日": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "行数": {
+              "type": "Compose",
+              "inputs": "@if(less(ticks(outputs('終了日')), ticks(outputs('開始日'))), 0, add(div(div(sub(ticks(outputs('終了日')), ticks(outputs('開始日'))), 36000000000), outputs('間隔_(時間)')), 1))",
+              "runAfter": {
+                "間隔_(時間)": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "行数が_1_から_5000_か": {
+              "type": "If",
+              "expression": {
+                "and": [
+                  {
+                    "greaterOrEquals": [
+                      "@outputs('行数')",
+                      1
+                    ]
+                  },
+                  {
+                    "lessOrEquals": [
+                      "@outputs('行数')",
+                      5000
+                    ]
+                  }
+                ]
+              },
+              "actions": {},
+              "else": {
+                "actions": {
+                  "入力の誤りで終了する": {
+                    "type": "Terminate",
+                    "inputs": {
+                      "runStatus": "Failed",
+                      "runError": {
+                        "code": "InvalidInput",
+                        "message": "行数が 1 から 5000 の範囲にありません (@{outputs('行数')} 行)。終了日を開始日より後にし、期間を短くするか、間隔を長くしてください。行の追加と削除は行っていません。"
+                      }
+                    },
+                    "runAfter": {}
+                  }
+                }
+              },
+              "runAfter": {
+                "行数": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "前のデータを消すか": {
+              "type": "If",
+              "expression": {
+                "equals": [
+                  "@coalesce(triggerBody()?['boolean'], false)",
+                  true
+                ]
+              },
+              "actions": {
+                "行が無くなるまで繰り返す": {
+                  "type": "Until",
+                  "expression": "@equals(variables('消し終わったか'), true)",
+                  "limit": {
+                    "count": 100,
+                    "timeout": "PT6H"
+                  },
+                  "runAfter": {},
+                  "actions": {
+                    "前の行を取得する": {
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_commondataserviceforapps",
+                          "operationId": "ListRecords",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                        },
+                        "parameters": {
+                          "entityName": "ya_filterings",
+                          "$select": "ya_filteringid",
+                          "$top": 5000
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      },
+                      "runAfter": {}
+                    },
+                    "前の行を_1_行ずつ": {
+                      "type": "Foreach",
+                      "foreach": "@outputs('前の行を取得する')?['body/value']",
+                      "runAfter": {
+                        "前の行を取得する": [
+                          "Succeeded"
+                        ]
+                      },
+                      "runtimeConfiguration": {
+                        "concurrency": {
+                          "repetitions": 50
+                        }
+                      },
+                      "actions": {
+                        "前の行を削除する": {
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "connectionName": "shared_commondataserviceforapps",
+                              "operationId": "DeleteRecord",
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                            },
+                            "parameters": {
+                              "entityName": "ya_filterings",
+                              "recordId": "@item()?['ya_filteringid']"
+                            },
+                            "authentication": "@parameters('$authentication')"
+                          },
+                          "runAfter": {}
+                        }
+                      }
+                    },
+                    "残りが無いかを設定する": {
+                      "type": "SetVariable",
+                      "inputs": {
+                        "name": "消し終わったか",
+                        "value": "@less(length(outputs('前の行を取得する')?['body/value']), 5000)"
+                      },
+                      "runAfter": {
+                        "前の行を_1_行ずつ": [
+                          "Succeeded"
+                        ]
+                      }
+                    },
+                    "失敗したら繰り返しをやめる": {
+                      "type": "SetVariable",
+                      "inputs": {
+                        "name": "消し終わったか",
+                        "value": true
+                      },
+                      "runAfter": {
+                        "残りが無いかを設定する": [
+                          "Failed",
+                          "Skipped",
+                          "TimedOut"
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              },
+              "runAfter": {
+                "行数が_1_から_5000_か": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "追加する行を_1_行ずつ": {
+              "type": "Foreach",
+              "foreach": "@range(0, outputs('行数'))",
+              "runAfter": {
+                "前のデータを消すか": [
+                  "Succeeded"
+                ]
+              },
+              "runtimeConfiguration": {
+                "concurrency": {
+                  "repetitions": 50
+                }
+              },
+              "actions": {
+                "新しい行を追加する": {
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "CreateRecord",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "ya_filterings",
+                      "item/ya_name": "@addHours(outputs('開始日'), mul(item(), outputs('間隔_(時間)')))",
+                      "item/ya_referencedatetimezoneindependent": "@addHours(outputs('開始日'), mul(item(), outputs('間隔_(時間)')))",
+                      "item/ya_referencedateuserlocal": "@addHours(outputs('開始日'), mul(item(), outputs('間隔_(時間)')))"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  },
+                  "runAfter": {}
+                }
+              }
+            }
+          }
+        },
+        "通知先があるか": {
+          "type": "If",
+          "expression": {
+            "contains": [
+              "@parameters('失敗の通知先 (ya_KobotokeNotifyTo)')",
+              "@"
+            ]
+          },
+          "actions": {
+            "失敗をメールで知らせる": {
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_office365",
+                  "operationId": "SendEmailV2",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                },
+                "parameters": {
+                  "emailMessage/To": "@parameters('失敗の通知先 (ya_KobotokeNotifyTo)')",
+                  "emailMessage/Subject": "検証データの準備に失敗しました: InitializeDataverseTable",
+                  "emailMessage/Body": "<p>Filtering テーブルの検証データの準備が途中で止まりました。行の一部だけが追加または削除されていることがあります。</p><p><a href=\"@{concat('https://make.powerautomate.com/environments/', workflow()?['tags']?['environmentName'], '/flows/', workflow()?['name'], '/runs/', workflow()?['run']?['name'])}\">実行の履歴を開く</a></p>",
+                  "emailMessage/Importance": "Normal"
+                },
+                "authentication": "@parameters('$authentication')"
+              },
+              "runAfter": {}
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "runAfter": {
+            "主な処理": [
+              "Failed",
+              "TimedOut"
+            ]
+          }
+        },
+        "失敗として終了する": {
+          "type": "Terminate",
+          "inputs": {
+            "runStatus": "Failed",
+            "runError": {
+              "code": "InitializeFailed",
+              "message": "検証データの準備が途中で止まりました。「主な処理」の中の失敗したアクションを確認してください。"
+            }
+          },
+          "runAfter": {
+            "通知先があるか": [
+              "Succeeded",
+              "Failed",
+              "TimedOut"
+            ]
+          }
+        }
+      }
+    },
+    "templateName": ""
+  },
+  "schemaVersion": "1.0.0.0"
+}

@@ -1,0 +1,39 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<savedqueries xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <savedquery>
+    <IsCustomizable>1</IsCustomizable>
+    <CanBeDeleted>0</CanBeDeleted>
+    <isquickfindquery>0</isquickfindquery>
+    <isprivate>0</isprivate>
+    <isdefault>1</isdefault>
+    <savedqueryid>{bec0b691-d25f-497c-a56d-34058edb10a2}</savedqueryid>
+    <layoutxml>
+      <grid name="resultset" jump="ya_name" select="1" icon="1" preview="1">
+        <row name="result" id="ya_filteringid">
+          <cell name="ya_name" width="172" />
+          <cell name="ya_referencedateuserlocal" width="199" />
+          <cell name="ya_referencedatetimezoneindependent" width="263" />
+        </row>
+      </grid>
+    </layoutxml>
+    <querytype>0</querytype>
+    <fetchxml>
+      <fetch version="1.0" mapping="logical" distinct="true">
+        <entity name="ya_filtering">
+          <attribute name="ya_filteringid" />
+          <attribute name="ya_name" />
+          <attribute name="ya_referencedateuserlocal" />
+          <attribute name="ya_referencedatetimezoneindependent" />
+          <order attribute="ya_name" descending="false" />
+          <filter type="and">
+            <condition attribute="statecode" operator="eq" value="0" />
+          </filter>
+        </entity>
+      </fetch>
+    </fetchxml>
+    <IntroducedVersion>1.0</IntroducedVersion>
+    <LocalizedNames>
+      <LocalizedName description="アクティブなFilterings" languagecode="1041" />
+    </LocalizedNames>
+  </savedquery>
+</savedqueries>
